@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="description" content="黃嘉偉美學工作室的 AI 智慧語音轉錄台，將影音轉為繁中逐字稿、SRT 字幕與原片時間碼 transcript.json。">
+  <title>Dino Transcript Studio · AI 智慧語音轉錄台</title>
+  <link rel="stylesheet" href="./studio.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./dinoh-logo.png">
+  <link rel="apple-touch-icon" href="./dinoh-logo.png">
+  <script src="./studio.js" type="module"></script>
+</head>
+<body>
+  <header class="masthead">
+    <img class="brand-logo" src="./dinoh-logo.png" alt="DinoH 標誌" width="48" height="48">
+    <div class="masthead-title">
+      <h1>Dino Transcript Studio</h1>
+      <p>黃嘉偉美學工作室 <span class="app-version">· TOOL02 v0.1.2-rc.2</span></p>
+    </div>
+    <details class="wide-help">
+      <summary>使用大畫面</summary>
+      <p>若從 ChatGPT App 內開啟，建議點右上／右下瀏覽器圖示改以 Safari 或 Chrome 開啟，確保檔案選取、模型快取與下載穩定。</p>
+      <button type="button" class="secondary" id="copy-page-url">複製目前頁面連結</button>
+      <p id="copy-url-status" class="caption" role="status"></p>
+    </details>
+  </header>
+
+  <nav class="workspace-nav" aria-label="工作區">
+    <button type="button" data-view="transcribe" aria-pressed="true" aria-controls="transcribe-view">1. 匯入轉錄</button>
+    <button type="button" data-view="review" aria-pressed="false" aria-controls="review-view">2. 校對時間軸 <span id="nav-seg-count" class="badge" hidden>0</span></button>
+    <button type="button" data-view="export" aria-pressed="false" aria-controls="export-view">3. 匯出交接</button>
+  </nav>
+
+  <p><a href="./setup.html">V3｜申請、設定或開啟我的 Cloudflare MP3 轉錄台</a></p>
+  <main>
+    <noscript>請啟用 JavaScript 以使用語音轉錄功能。</noscript>
+
+    <!-- 1. 匯入與轉錄工作區 -->
+    <section id="transcribe-view" class="view-pane" aria-label="匯入影音並轉錄">
+      <div class="privacy-banner" id="privacy-banner" data-mode="local">
+        <span class="privacy-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="privacy-title">本機運算模式 · 素材留在你的裝置</strong>
+          <p id="privacy-desc">音訊解碼與 Whisper 推論皆在瀏覽器本機執行，檔案不會上傳至外部伺服器。</p>
+        </div>
+      </div>
+
+      <div class="card upload-card">
+        <div class="section-head">
+          <h2>選擇影片或錄音檔</h2>
+          <span class="tag">MP4 / MOV / WAV / M4A / MP3</span>
+        </div>
+        <p class="hint">免自行轉檔：系統自動建立 16 kHz 單聲道轉錄副本，並保留原始音軌與原片時間碼。</p>
+
+        <label class="dropzone" id="dropzone" for="media-input">
+          <input id="media-input" type="file" accept="video/mp4,video/quicktime,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/mpeg,audio/*,video/*,.mp4,.mov,.wav,.m4a,.mp3">
+          <span class="dropzone-cta">點此選擇手機影片／錄音，或拖曳檔案至此</span>
+          <span class="dropzone-sub" id="file-meta">尚未選擇檔案</span>
+        </label>
+
+        <div id="device-warning" class="callout callout-warn" hidden></div>
+        <div id="error-box" class="callout callout-error" role="alert" hidden></div>
+
+        <div class="config-grid">
+          <label>
+            辨識語言與輸出
+            <select id="language-select">
+              <option value="chinese" selected>繁體中文（台灣正字 zh-TW）</option>
+              <option value="auto">自動偵測語言</option>
+              <option value="english">英文（English）</option>
+              <option value="japanese">日文（日本語）</option>
+            </select>
+          </label>
+
+          <label>
+            運算引擎路線
+            <select id="engine-mode">
+              <option value="browser_local" selected>P0｜瀏覽器本機 Whisper（免費、不離機）</option>
+              <option value="cloud_fallback">P2｜選配雲端 Whisper API 備援</option>
+            </select>
+          </label>
+
+          <label id="local-model-wrap">
+            本機 Whisper 模型
+            <select id="model-select">
+              <option value="onnx-community/whisper-tiny">whisper-tiny（q8 · ~39 MB · iPhone 推薦、最快）</option>
+              <option value="onnx-community/whisper-base" selected>whisper-base（q8 · ~73 MB · 桌機推薦、平衡）</option>
+              <option value="onnx-community/whisper-small">whisper-small（q8 · ~238 MB · 桌機高精度、較慢）</option>
+            </select>
+          </label>
+
+          <label id="local-device-wrap">
+            本機加速裝置
+            <select id="device-select">
+              <option value="wasm" selected>WASM (q8 量化 · 最省記憶體、相容性最高)</option>
+              <option value="webgpu">WebGPU (fp32+q4 · 桌機顯卡加速，失敗自動退回 WASM)</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- P2 雲端備援設定（預設隱藏） -->
+        <div id="cloud-panel" class="sub-panel" hidden>
+          <h3>P2 選配雲端備援設定（嚴守安全紅線）</h3>
+          <p class="hint">金鑰僅暫存於本次分頁記憶體、關閉即清除，絕不寫入前端程式碼或雲端儲存。音訊先在裝置完成解碼，再切為最多 10 分鐘的 16 kHz WAV（&lt; 20 MB）分段上傳並保留原片時間碼。</p>
+          <div class="config-grid">
+            <label>
+              服務類型
+              <select id="cloud-preset">
+                <option value="openai">OpenAI Whisper API</option>
+                <option value="groq">Groq Whisper Large v3 Turbo</option>
+                <option value="custom">自訂相容後端 / DinoHKM 代理</option>
+              </select>
+            </label>
+            <label>
+              API Endpoint
+              <input id="cloud-endpoint" type="url" value="https://api.openai.com/v1/audio/transcriptions" placeholder="https://api.openai.com/v1/audio/transcriptions">
+            </label>
+            <label>
+              模型名稱
+              <input id="cloud-model" type="text" value="whisper-1" placeholder="whisper-1">
+            </label>
+            <label>
+              當次工作階段 API Key（不保存）
+              <input id="cloud-key" type="password" autocomplete="off" placeholder="請貼上你的 API Key">
+            </label>
+          </div>
+          <label class="consent-row">
+            <input id="cloud-consent" type="checkbox">
+            <span>我已知悉此模式會將 16 kHz 音訊副本傳送至上述外部 API 服務，且相關費用依我的帳號方案計算。</span>
+          </label>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="primary" id="start-btn" disabled>開始語音轉錄</button>
+          <button type="button" class="secondary" id="cancel-btn" hidden>停止並保留已完成段落</button>
+          <button type="button" class="secondary" id="retry-btn" hidden>重試本次轉錄</button>
+        </div>
+      </div>
+
+      <!-- 進度與裝置能力監控卡 -->
+      <div class="card status-card">
+        <div class="section-head">
+          <h2>轉錄進度與裝置能力</h2>
+          <span id="phase-badge" class="tag">待命中</span>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-row">
+            <span id="model-progress-label">模型快取：尚未載入</span>
+            <span id="model-progress-pct" class="mono">0%</span>
+          </div>
+          <progress id="model-progress" value="0" max="100"></progress>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-row">
+            <span id="chunk-progress-label">分段轉錄：等待素材</span>
+            <span id="chunk-progress-pct" class="mono">0%</span>
+          </div>
+          <progress id="chunk-progress" value="0" max="100"></progress>
+        </div>
+
+        <p id="live-status" class="status-text" role="status">請先選擇影片或音檔。首次使用需要連線下載模型。瀏覽器保留快取時可重用。</p>
+
+        <dl class="metrics-grid" id="device-metrics">
+          <div><dt>裝置偵測</dt><dd id="m-device">偵測中…</dd></div>
+          <div><dt>加速支援</dt><dd id="m-accel">偵測中…</dd></div>
+          <div><dt>模型快取</dt><dd id="m-cache">偵測中…</dd></div>
+          <div><dt>繁體轉換</dt><dd id="m-opencc">初始化中…</dd></div>
+          <div><dt>耗時／速度比</dt><dd id="m-speed">—</dd></div>
+          <div><dt>記憶體水位</dt><dd id="m-memory">—</dd></div>
+        </dl>
+
+        <div id="live-preview-wrap" class="live-preview" hidden>
+          <div class="section-head">
+            <h3>即時分段預覽</h3>
+            <span id="live-seg-count" class="mono">0 段</span>
+          </div>
+          <div id="live-preview-list" class="live-preview-list"></div>
+        </div>
+      </div>
+
+      <div id="resume-card" class="card" hidden>
+        <div class="section-head">
+          <h2>偵測到上次暫存的轉錄紀錄</h2>
+          <button type="button" class="secondary small" id="clear-checkpoint-btn">清除暫存</button>
+        </div>
+        <p id="resume-info" class="hint"></p>
+        <button type="button" class="secondary" id="restore-checkpoint-btn">載入上次轉錄結果去校對／匯出</button>
+      </div>
+    </section>
+
+    <!-- 2. 校對與時間軸預覽 -->
+    <section id="review-view" class="view-pane" aria-label="逐字稿與專名校對" hidden>
+      <div class="card">
+        <div class="section-head">
+          <h2>原片預覽與專名快速校對</h2>
+          <span id="review-summary" class="tag">尚無段落</span>
+        </div>
+        <p class="hint">修改文字只會更新繁中欄位（<code>text_zh_tw</code>），<strong>原片時間碼（<code>start_ms</code>／<code>end_ms</code>）鎖定不可偏移</strong>；點任一段落時間碼即可跳轉聽原聲。</p>
+
+        <div id="media-preview-box" class="media-preview" hidden>
+          <video id="video-player" controls playsinline preload="none" hidden></video>
+          <audio id="audio-player" controls preload="none" hidden></audio>
+        </div>
+
+        <div class="replace-bar">
+          <input id="find-input" type="text" placeholder="搜尋錯字或專名（例：黃家偉）">
+          <input id="replace-input" type="text" placeholder="替換為正名（例：黃嘉偉）">
+          <button type="button" class="secondary" id="replace-all-btn">全部替換</button>
+          <button type="button" class="secondary" id="toggle-review-only-btn" aria-pressed="false">僅看待校對</button>
+        </div>
+        <p id="replace-status" class="caption" role="status"></p>
+
+        <div id="segment-list" class="segment-list">
+          <p class="empty-state">尚未產生逐字稿，請先回到「1. 匯入轉錄」完成辨識。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 匯出與 KMW10 交接 -->
+    <section id="export-view" class="view-pane" aria-label="匯出標準檔案與交接 KMW10" hidden>
+      <div class="card">
+        <div class="section-head">
+          <h2>標準檔案匯出（全平台共用格式）</h2>
+          <span id="consistency-badge" class="tag">待核對</span>
+        </div>
+        <p id="consistency-detail" class="hint">完成轉錄後，系統會自動逐段核對 <code>transcript.json</code> 與 <code>.srt</code> 的原片時間碼是否 100% 一致。</p>
+
+        <h3>交接給 KMW10</h3>
+        <p>若原片已傳到 ChatGPT，在這裡選手機裡的同一支影片即可。完成轉錄後，只要把這一個檔案傳回原對話。</p>
+        <button type="button" class="primary" id="handoff-json" disabled>下載 KMW10 逐字稿（單一 JSON）</button>
+        <div class="export-grid">
+          <div class="export-item">
+            <h3>繁體逐字稿（.txt）</h3>
+            <p class="hint">適合閱讀、貼文改寫或人工審閱，可選是否附時間標記。</p>
+            <label class="consent-row compact">
+              <input id="txt-include-time" type="checkbox">
+              <span>TXT 附上 [MM:SS] 時間標記</span>
+            </label>
+            <div class="action-row">
+              <button type="button" class="primary" id="dl-txt-btn" disabled>下載 .txt</button>
+              <button type="button" class="secondary" id="copy-txt-btn" disabled>複製純文字</button>
+            </div>
+          </div>
+
+          <div class="export-item">
+            <h3>標準字幕檔（.srt）</h3>
+            <p class="hint">UTF-8 編碼、<code>HH:MM:SS,mmm</code> 毫秒對齊，100% 相容 KMW10 <code>srt_parser.py</code>。</p>
+            <div class="action-row">
+              <button type="button" class="primary" id="dl-srt-btn" disabled>下載 .srt</button>
+              <button type="button" class="secondary" id="copy-srt-btn" disabled>複製 SRT</button>
+            </div>
+          </div>
+
+          <div class="export-item">
+            <h3>共用結構檔（transcript.json）</h3>
+            <p class="hint">v1.0 標準格式，保留原文、繁中校對文、原片時間碼與待校對標記，供 KMW10／KMW02／TOOL03 共用。</p>
+            <div class="action-row">
+              <button type="button" class="primary" id="dl-json-btn" disabled>下載 JSON</button>
+              <button type="button" class="secondary" id="copy-json-btn" disabled>複製 JSON</button>
+            </div>
+          </div>
+        </div>
+        <p id="export-status" class="caption" role="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>回到原對話</h2>
+          <span class="tag">誠實邊界：需手動回傳檔案</span>
+        </div>
+        <p class="hint">回到已有原片的 KMW10 對話，按「＋」選「檔案」，附上 transcript.json 即可。若下載後頁面關閉，用原瀏覽器重開相同網址，點「恢復」找回結果。</p>
+        <textarea id="kmw10-handoff-prompt" rows="5" readonly></textarea>
+        <div class="action-row">
+          <button type="button" class="secondary" id="copy-handoff-btn" disabled>複製 KMW10 交接口令</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary>檢視輸出預覽（SRT 與 transcript.json）</summary>
+          <div class="preview-tabs">
+            <pre id="preview-srt" class="code-box"></pre>
+            <pre id="preview-json" class="code-box"></pre>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

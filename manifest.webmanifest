@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "Dino Transcript Studio",
+  "short_name": "Dino Transcript",
+  "lang": "zh-Hant-TW",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f6f2",
+  "theme_color": "#f7f6f2",
+  "icons": [
+    { "src": "./dinoh-logo.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

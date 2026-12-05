@@ -1,0 +1,2 @@
+# 個人密碼管理器產生至少 24 字元，僅在 Cloudflare 部署表單輸入。
+PAIR_SECRET=
